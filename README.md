@@ -2,7 +2,7 @@
 
 **An AI incident investigator that proves the root cause by experiment before it proposes a fix.**
 
-**Live demo:** https://verdict-mmnx.onrender.com (free tier, so the first load can take about a minute)
+**Live demo:** https://verdict-mmnx.onrender.com (free tier, so the first load can take about a minute) · [User guide](USER_GUIDE.md)
 
 When a service breaks, the obvious suspect is often innocent. Verdict gathers evidence, ranks
 hypotheses, then replays identical traffic to test each suspect in two directions:

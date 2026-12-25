@@ -22,7 +22,7 @@ log = logging.getLogger("verdict")
 
 MODEL = "claude-opus-5-6"
 # Free-tier models, tried in order. Any one of them can be overloaded at a given moment.
-GEMINI_MODELS = "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+GEMINI_MODELS = "gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
 MAX_TURNS = 16
 
 
@@ -283,6 +283,7 @@ class GeminiInvestigator:
             {"role": "user", "content": f"Investigate incident {incident_id}."},
         ]
         answering = None
+        yield {"type": "tool", "tool": "model", "note": "Asking Gemini. Free models can take a few minutes."}
         async with self.http:
             for _ in range(MAX_TURNS):
                 choice = await self._complete(messages, tools)
