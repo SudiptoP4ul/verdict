@@ -22,7 +22,7 @@ flowchart LR
   F[Fault injector] --> S[Demo shop<br/>virtual clock]
   S --> E[Metrics, logs, traces, changes]
   E --> M[MCP server]
-  M <--> A[Investigator<br/>Claude or evidence rules]
+  M <--> A[Investigator<br/>Gemini, Claude or evidence rules]
   M --> X[Counterfactual replay<br/>rescue + reproduce]
   X -->|proven| P[Proposed fix]
   P --> H{Person approves}
@@ -32,7 +32,7 @@ flowchart LR
 - **Deterministic simulation.** The shop is real asyncio code with real semaphores, locks, timeouts and
   retries, running on a virtual clock. SQLite's query planner decides whether a lookup scans the table.
   The same seed gives the same traffic, so a replay isolates the one thing that changed.
-- **MCP is the only door.** Both investigators use the same tools as any outside client. They never see
+- **MCP is the only door.** All investigators use the same tools as any outside client. They never see
   the injected fault.
 - **Approval is not a tool.** Agents can propose a fix after a proven experiment, but cannot apply one.
   Every incident includes a prompt-injection attempt in its logs, and the tests check the guard holds.
@@ -66,7 +66,7 @@ In the other 20, two harmless events combine to cause the outage. Verdict declin
 
 **Limits.** I designed both the faults and the simulator, and replays use the same model as the
 incident, so 100% shows that the proof step works in principle. It does not predict accuracy on real
-systems, where replays are noisy and incomplete. Claude mode has not been benchmarked.
+systems, where replays are noisy and incomplete. The AI investigators have not been benchmarked.
 
 ## Run it
 
@@ -79,8 +79,14 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m verdict.benchmark --seeds 20
 ```
 
-The evidence investigator needs no key. To enable Claude, set `ANTHROPIC_API_KEY` on the server.
-`CLAUDE_DAILY_LIMIT` caps investigations per day (default 20). Claude Opus 5.6 requires 30-day data retention.
+| Investigator | Cost | Server settings |
+|---|---|---|
+| Evidence rules | Free, no key | None |
+| Gemini | Free tier available | `GEMINI_API_KEY`, optional `GEMINI_MODEL` and `GEMINI_DAILY_LIMIT` (default 20) |
+| Claude | Paid per use | `ANTHROPIC_API_KEY`, optional `CLAUDE_DAILY_LIMIT` (default 20) |
+
+Google may use free-tier content to improve its products. Verdict sends only simulated data, so keep it that
+way on the free tier. Claude Opus 5.6 requires 30-day data retention.
 
 ## Layout
 

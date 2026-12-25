@@ -120,7 +120,7 @@ footer { padding-block: 72px 40px; color: var(--muted); font-size: 14px; }
       <h2>Break the shop</h2>
       <ul id="faults"></ul>
       <label>Investigator
-        <select id="agent"><option value="evidence">Evidence rules (no AI model)</option><option value="claude" disabled>Claude (not enabled here)</option></select>
+        <select id="agent"><option value="evidence">Evidence rules (no AI model)</option></select>
       </label>
       <button class="primary" id="go">Break it and investigate</button>
     </div>
@@ -264,7 +264,8 @@ function pick(key) { chosen = key; for (const b of $('faults').querySelectorAll(
     $('faults').append(el('li', {}, Object.assign(el('button', { onclick: () => pick(f.key) }, el('b', { textContent: f.title }), el('small', { textContent: f.detail })), { })));
   [...$('faults').querySelectorAll('button')].forEach((b, i) => b.dataset.key = s.scenarios[i]?.key ?? 'random');
   pick(chosen);
-  if (s.claude) { const o = $('agent').options[1]; o.disabled = false; o.textContent = 'Claude Opus 5.6'; }
+  if (s.gemini) $('agent').prepend(new Option('Gemini AI agent', 'gemini', true, true));
+  if (s.claude) $('agent').add(new Option('Claude AI agent', 'claude'));
   const b = s.benchmark; if (!b) return;
   $('results-copy').textContent = `Across ${b.single_cause_incidents} incidents with one cause, Verdict named the right one ${pct(b.accuracy.verdict)} of the time, using ${b.mean_experiments} experiments on average. In ${b.multi_cause_incidents} more incidents, two harmless events combined. It declined to blame either one alone in ${b.multi_cause_correctly_declined === b.multi_cause_incidents ? 'all' : b.multi_cause_correctly_declined} of them.`;
   for (const [k, name] of [['latest_change', 'Blame the latest change'], ['top_hypothesis', 'Trust the top hypothesis'], ['verdict', 'Verdict: test, then decide']]) {

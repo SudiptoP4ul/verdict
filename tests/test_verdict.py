@@ -2,12 +2,13 @@ import asyncio
 import json
 from types import SimpleNamespace as NS
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from mcp import Client
 
 from verdict import app as web
-from verdict.agents import ClaudeInvestigator, EvidenceInvestigator, ToolFailure, call
+from verdict.agents import ClaudeInvestigator, EvidenceInvestigator, GeminiInvestigator, ToolFailure, call
 from verdict.incidents import INJECTION, SCENARIOS, InvestigationError, create_incident
 from verdict.world import BASELINE, Environment, simulate
 
@@ -131,6 +132,58 @@ async def test_claude_loop_reports_early_stops():
     async with Client(web.mcp_server) as client:
         with pytest.raises(ToolFailure, match="refusal"):
             [e async for e in ClaudeInvestigator(api).investigate(client, incident.id)]
+
+
+def gemini(replies, waits=None):
+    """A GeminiInvestigator wired to canned HTTP replies, plus the requests it sends."""
+    sent = []
+
+    def handle(request):
+        sent.append(json.loads(request.content))
+        status, body = replies.pop(0)
+        return httpx2.Response(status, json=body)
+
+    async def sleep(seconds):
+        (waits if waits is not None else []).append(seconds)
+
+    return GeminiInvestigator("test-key", transport=httpx2.MockTransport(handle), sleep=sleep), sent
+
+
+def turn(*calls, text=None):
+    message = {"role": "assistant", "content": text}
+    if calls:
+        message["tool_calls"] = [
+            {"id": f"c{i}", "type": "function", "function": {"name": n, "arguments": a},
+             "extra_content": {"google": {"thought_signature": "sig"}}}
+            for i, (n, a) in enumerate(calls)
+        ]
+    return 200, {"choices": [{"message": message, "finish_reason": "tool_calls" if calls else "stop"}]}
+
+
+async def test_gemini_loop_survives_rate_limits_and_bad_arguments():
+    incident, waits = await add("tiny_pool"), []
+    culprit = next(c for c in incident.changes if c["_culprit"])
+    agent, sent = gemini([
+        (429, {}),
+        turn(("get_alert", "{}"), ("list_changes", "{not json")),
+        turn(("run_experiment", json.dumps({"suspect": f"change:{culprit['id']}"}))),
+        turn(("propose_fix", json.dumps({"experiment_id": "exp-1", "explanation": "Pool too small"}))),
+        turn(text="Done."),
+    ], waits)
+    events = await investigate(agent, incident)
+    assert waits == [5]
+    assert events[-1]["outcome"] == "proven" and events[-1]["suspect"] == f"change:{culprit['id']}"
+    echoed = sent[2]["messages"][2]
+    assert echoed["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "sig"
+    assert "JSON object" in sent[2]["messages"][4]["content"]
+
+
+async def test_gemini_reports_an_exhausted_free_tier():
+    agent, _ = gemini([(429, {})] * 4)
+    incident = await add("tax_bug")
+    async with Client(web.mcp_server) as client:
+        with pytest.raises(ToolFailure, match="free limit"):
+            [e async for e in agent.investigate(client, incident.id)]
 
 
 def test_web_flow_from_outage_to_recovery(http):

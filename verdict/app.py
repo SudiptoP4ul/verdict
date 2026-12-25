@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from mcp import Client
 from pydantic import BaseModel, Field
 
-from .agents import ClaudeInvestigator, EvidenceInvestigator, ToolFailure
+from .agents import GEMINI_MODEL, ClaudeInvestigator, EvidenceInvestigator, GeminiInvestigator, ToolFailure
 from .incidents import SCENARIOS, IncidentStore, InvestigationError, create_incident
 from .mcp_server import RateLimit, build_server, transport_security
 
@@ -29,6 +29,7 @@ store = IncidentStore()
 simulations = asyncio.Semaphore(2)
 drills = RateLimit(calls=30, per_seconds=60)
 claude_runs = RateLimit(calls=int(os.environ.get("CLAUDE_DAILY_LIMIT", "20")), per_seconds=86_400)
+gemini_runs = RateLimit(calls=int(os.environ.get("GEMINI_DAILY_LIMIT", "20")), per_seconds=86_400)
 mcp_server = build_server(store, simulations, drills)
 mcp_app = mcp_server.streamable_http_app(
     stateless_http=True, json_response=True, transport_security=transport_security()
@@ -74,6 +75,7 @@ async def setup():
     return {
         "scenarios": [{"key": s.key, "title": s.title, "detail": s.detail} for s in SCENARIOS.values()],
         "claude": claude_available(),
+        "gemini": bool(os.environ.get("GEMINI_API_KEY")),
         "benchmark": json.loads(BENCHMARK.read_text()) if BENCHMARK.exists() else None,
     }
 
@@ -104,6 +106,12 @@ async def investigate(incident_id: str, request: Request, agent: str = "evidence
         if not claude_runs.allow():
             raise HTTPException(429, "Claude mode has reached its daily limit.")
         investigator = ClaudeInvestigator()
+    elif agent == "gemini":
+        if not (key := os.environ.get("GEMINI_API_KEY")):
+            raise HTTPException(409, "Gemini mode needs GEMINI_API_KEY on the server.")
+        if not gemini_runs.allow():
+            raise HTTPException(429, "Gemini mode has reached its daily limit.")
+        investigator = GeminiInvestigator(key, os.environ.get("GEMINI_MODEL", GEMINI_MODEL))
     else:
         investigator = EvidenceInvestigator()
 
