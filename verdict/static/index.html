@@ -206,13 +206,17 @@ const entry = (name, ...body) => $('log').append(el('div', { className: 'entry' 
 const notice = text => ($('empty').hidden = true, $('live').hidden = false, $('outcome')).append(el('p', { className: 'notice', textContent: text }));
 const diffText = fix => Object.entries(fix).map(([k, v]) => `${k} = ${v}`).join(', ');
 
+const named = (suspect, label) => label !== suspect ? label :
+  { 'env:traffic': 'Traffic outgrew capacity', 'env:provider': 'Payment provider slowed down' }[suspect]
+  ?? current.changes.find(c => 'change:' + c.id === suspect)?.summary ?? suspect;
+
 const handlers = {
   tool: e => entry(e.tool, el('p', { textContent: e.note })),
   thought: e => entry('reasoning', el('p', { textContent: e.text })),
   hypotheses: e => entry('hypotheses', el('ul', { className: 'ranked' }, ...e.items.map(h =>
     el('li', {}, el('span', { textContent: h.label }), bar(h.evidence), el('span', { className: 'mono', textContent: pct(h.evidence) }))))),
   experiment: e => entry(e.experiment_id, el('div', { className: 'test ' + e.ruling },
-    el('div', {}, el('b', { textContent: e.label }), el('span', { className: 'ruling', textContent: { proven: 'Proven', cleared: 'Cleared', contributing: 'Contributes, not sufficient' }[e.ruling] })),
+    el('div', {}, el('b', { textContent: named(e.suspect, e.label) }), el('span', { className: 'ruling', textContent: { proven: 'Proven', cleared: 'Cleared', contributing: 'Contributes, not sufficient' }[e.ruling] })),
     el('div', { className: 'score' }, el('span', { textContent: 'Heals without it' }), bar(e.rescue_score), el('span', { className: 'mono', textContent: pct(e.rescue_score) })),
     el('div', { className: 'score' }, el('span', { textContent: 'Breaks a healthy system' }), bar(e.reproduce_score), el('span', { className: 'mono', textContent: pct(e.reproduce_score) })))),
   verdict: e => {
@@ -222,7 +226,7 @@ const handlers = {
       const button = el('button', { className: 'primary', textContent: 'Approve and apply the fix' });
       button.onclick = () => approve(button, box);
       box.append(el('p', { className: 'mono', textContent: 'Proposed fix: ' + diffText(e.fix) }), button);
-    } else if (e.contributing.length) box.append(el('p', { textContent: 'Contributing: ' + e.contributing.map(c => c.label).join('; ') }));
+    } else if (e.contributing.length) box.append(el('p', { textContent: 'Contributing: ' + [...new Set(e.contributing.map(c => named(c.suspect, c.label)))].join('; ') }));
     $('outcome').append(box);
   },
   reveal: e => entry('answer key', el('p', { textContent: `Injected fault: ${e.scenario}` })),

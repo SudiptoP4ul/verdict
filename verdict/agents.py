@@ -33,7 +33,8 @@ class ToolFailure(Exception):
 async def call(client: Client, name: str, **arguments) -> dict:
     result = await client.call_tool(name, arguments)
     if result.is_error:
-        raise ToolFailure(" ".join(c.text for c in result.content if c.type == "text"))
+        text = " ".join(c.text for c in result.content if c.type == "text")
+        raise ToolFailure(text.removeprefix(f"Error executing tool {name}: "))
     return result.structured_content
 
 
