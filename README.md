@@ -2,6 +2,8 @@
 
 **An AI incident investigator that proves the root cause by experiment before it proposes a fix.**
 
+**Live demo:** https://verdict-mmnx.onrender.com (free tier, so the first load can take about a minute)
+
 When a service breaks, the obvious suspect is often innocent. Verdict gathers evidence, ranks
 hypotheses, then replays identical traffic to test each suspect in two directions:
 
@@ -44,7 +46,7 @@ flowchart LR
 | Propose | `propose_fix` (requires a proven experiment) |
 
 ```bash
-claude mcp add --transport http verdict https://YOUR-HOST/mcp
+claude mcp add --transport http verdict https://verdict-mmnx.onrender.com/mcp
 ```
 
 The demo endpoint has no sign-in. It exposes only simulated data, is rate limited and keeps at most 40
