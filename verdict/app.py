@@ -11,12 +11,14 @@ import random
 from pathlib import Path
 
 import anthropic
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from mcp import Client
 from pydantic import BaseModel, Field
 
 from .agents import GEMINI_MODELS, ClaudeInvestigator, EvidenceInvestigator, GeminiInvestigator, ToolFailure
+from .github import GitHub, GitHubError, parse_target
 from .incidents import SCENARIOS, IncidentStore, InvestigationError, create_incident
 from .mcp_server import RateLimit, build_server, transport_security
 
@@ -30,7 +32,9 @@ simulations = asyncio.Semaphore(2)
 drills = RateLimit(calls=30, per_seconds=60)
 claude_runs = RateLimit(calls=int(os.environ.get("CLAUDE_DAILY_LIMIT", "20")), per_seconds=86_400)
 gemini_runs = RateLimit(calls=int(os.environ.get("GEMINI_DAILY_LIMIT", "20")), per_seconds=86_400)
-mcp_server = build_server(store, simulations, drills)
+github = GitHub(os.environ.get("GITHUB_TOKEN"))
+github_calls = RateLimit(calls=240, per_seconds=60)
+mcp_server = build_server(store, simulations, drills, github, github_calls)
 mcp_app = mcp_server.streamable_http_app(
     stateless_http=True, json_response=True, transport_security=transport_security()
 )
@@ -76,6 +80,7 @@ async def setup():
         "scenarios": [{"key": s.key, "title": s.title, "detail": s.detail} for s in SCENARIOS.values()],
         "claude": claude_available(),
         "gemini": bool(os.environ.get("GEMINI_API_KEY")),
+        "github_token": bool(github.server_token),
         "benchmark": json.loads(BENCHMARK.read_text()) if BENCHMARK.exists() else None,
     }
 
@@ -151,9 +156,59 @@ async def approve(incident_id: str, body: Approval):
         raise HTTPException(409, str(error)) from error
 
 
+# A visitor's token arrives in a header, so it stays out of URLs and access logs.
+VisitorToken = Header(default=None, alias="X-GitHub-Token", max_length=300)
+
+
+async def from_github(call, *args):
+    if not github_calls.allow():
+        raise HTTPException(429, "Verdict is busy. Try again in a minute.")
+    try:
+        return await call(*args)
+    except GitHubError as error:
+        raise HTTPException(error.status, str(error)) from error
+
+
+def target(text: str) -> tuple[str, str | None]:
+    try:
+        return parse_target(text)
+    except GitHubError as error:
+        raise HTTPException(error.status, str(error)) from error
+
+
+@app.get("/api/github/repositories")
+async def list_repositories(owner: str, token: str | None = VisitorToken):
+    name, _ = target(owner)
+    return await from_github(github.repositories, name, token)
+
+
+@app.get("/api/github/check")
+async def check_repository(repository: str, token: str | None = VisitorToken):
+    owner, repo = target(repository)
+    if repo is None:
+        raise HTTPException(422, "Give a full repository name, such as octocat/hello-world.")
+    return await from_github(github.check, owner, repo, token)
+
+
+# The page can hold a visitor's token, so only our own scripts may run on it.
+PAGE_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; "
+        "style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+}
+
+
 @app.get("/", include_in_schema=False)
 async def dashboard():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers=PAGE_HEADERS)
+
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 # Last, so the MCP app only sees paths nothing above has claimed (/mcp).

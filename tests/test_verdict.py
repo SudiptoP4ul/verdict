@@ -123,7 +123,7 @@ async def test_claude_loop_runs_tools_and_reports_a_proven_verdict():
     events = await investigate(ClaudeInvestigator(api), incident)
     assert events[-1]["outcome"] == "proven" and events[-1]["suspect"] == f"change:{culprit['id']}"
     assert len(api.requests[1]["messages"][-1]["content"]) == 2  # parallel results share one message
-    assert "start_drill" not in {t["name"] for t in api.requests[0]["tools"]}
+    assert not {"start_drill", "check_repository"} & {t["name"] for t in api.requests[0]["tools"]}
 
 
 async def test_claude_loop_reports_early_stops():
@@ -217,7 +217,7 @@ def test_mcp_over_http_accepts_our_host_and_rejects_others(http):
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
     headers = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
     good = http.post("/mcp", json=body, headers=headers)
-    assert good.status_code == 200 and len(good.json()["result"]["tools"]) == 8
+    assert good.status_code == 200 and len(good.json()["result"]["tools"]) == 9
     assert http.post("/mcp", json=body, headers={**headers, "Host": "evil.example"}).status_code == 421
 
 

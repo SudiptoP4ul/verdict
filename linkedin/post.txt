@@ -18,6 +18,9 @@ HOW IT WORKS
    Reproduce: add only the suspect to a healthy system. Does it break?
 → If both hold, it proposes a fix for a person to approve. If not, it tests the next suspect.
 
+ON REAL PROJECTS
+The same idea works on GitHub. Add a repository, and Verdict watches its workflows. When one fails, it compares the last passing run with the first failing one and names the suspect commit. It only says "proven" if the failure repeats and the previous version still passes when re-run.
+
 RESULTS
 Across 180 simulated single-cause incidents, the correct cause was found:
 • 63% of the time by blaming the latest change
@@ -35,7 +38,7 @@ I saw a related guardrail work with a real model. In one live test, a Gemini age
 
 Built with Python, asyncio, MCP, FastAPI, SQLite and the Gemini API. Deployed on Render.
 
-Try breaking the shop yourself: https://verdict-mmnx.onrender.com
+Add your own repository, or break the shop yourself: https://verdict-mmnx.onrender.com
 (It runs on a free server, so the first load can take about a minute.)
 Code: https://github.com/SudiptoP4ul/verdict
 

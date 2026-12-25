@@ -24,6 +24,8 @@ MODEL = "claude-opus-5-6"
 # Free-tier models, tried in order. Any one of them can be overloaded at a given moment.
 GEMINI_MODELS = "gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
 MAX_TURNS = 16
+# A lab investigator works on one given incident and has no business with real repositories.
+OUTSIDE_THE_LAB = {"start_drill", "check_repository"}
 
 
 class ToolFailure(Exception):
@@ -155,7 +157,7 @@ class CaseFile:
         self.contributing: list[dict] = []
 
     async def tools(self) -> list:
-        return [t for t in (await self.client.list_tools()).tools if t.name != "start_drill"]
+        return [t for t in (await self.client.list_tools()).tools if t.name not in OUTSIDE_THE_LAB]
 
     async def use(self, name: str, arguments: dict) -> tuple[str, bool, dict]:
         """Return the text for the model, whether it is an error, and the event to show."""
