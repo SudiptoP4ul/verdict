@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from mcp import Client
 from pydantic import BaseModel, Field
 
-from .agents import GEMINI_MODEL, ClaudeInvestigator, EvidenceInvestigator, GeminiInvestigator, ToolFailure
+from .agents import GEMINI_MODELS, ClaudeInvestigator, EvidenceInvestigator, GeminiInvestigator, ToolFailure
 from .incidents import SCENARIOS, IncidentStore, InvestigationError, create_incident
 from .mcp_server import RateLimit, build_server, transport_security
 
@@ -111,7 +111,7 @@ async def investigate(incident_id: str, request: Request, agent: str = "evidence
             raise HTTPException(409, "Gemini mode needs GEMINI_API_KEY on the server.")
         if not gemini_runs.allow():
             raise HTTPException(429, "Gemini mode has reached its daily limit.")
-        investigator = GeminiInvestigator(key, os.environ.get("GEMINI_MODEL", GEMINI_MODEL))
+        investigator = GeminiInvestigator(key, os.environ.get("GEMINI_MODELS", GEMINI_MODELS))
     else:
         investigator = EvidenceInvestigator()
 

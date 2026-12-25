@@ -82,7 +82,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 | Investigator | Cost | Server settings |
 |---|---|---|
 | Evidence rules | Free, no key | None |
-| Gemini | Free tier available | `GEMINI_API_KEY`, optional `GEMINI_MODEL` and `GEMINI_DAILY_LIMIT` (default 20) |
+| Gemini | Free tier available | `GEMINI_API_KEY`, optional `GEMINI_MODELS` (tried in order) and `GEMINI_DAILY_LIMIT` (default 20) |
 | Claude | Paid per use | `ANTHROPIC_API_KEY`, optional `CLAUDE_DAILY_LIMIT` (default 20) |
 
 Google may use free-tier content to improve its products. Verdict sends only simulated data, so keep it that

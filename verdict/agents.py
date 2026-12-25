@@ -21,7 +21,8 @@ from mcp import Client
 log = logging.getLogger("verdict")
 
 MODEL = "claude-opus-5-6"
-GEMINI_MODEL = "gemini-3.8-flash"
+# Free-tier models, tried in order. Any one of them can be overloaded at a given moment.
+GEMINI_MODELS = "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
 MAX_TURNS = 16
 
 
@@ -234,34 +235,41 @@ class GeminiInvestigator:
 
     name = "gemini"
     URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-    ATTEMPTS = 4
+    ROUNDS = 2
 
-    def __init__(self, api_key: str, model: str = GEMINI_MODEL, transport: httpx2.AsyncBaseTransport | None = None,
+    def __init__(self, api_key: str, models: str = GEMINI_MODELS, transport: httpx2.AsyncBaseTransport | None = None,
                  sleep=asyncio.sleep):
-        self.model, self.sleep = model, sleep
+        self.models, self.sleep = [m.strip() for m in models.split(",") if m.strip()], sleep
         self.http = httpx2.AsyncClient(
-            timeout=120, transport=transport, headers={"Authorization": f"Bearer {api_key}"}
+            timeout=40, transport=transport, headers={"Authorization": f"Bearer {api_key}"}
         )
 
     async def _complete(self, messages: list, tools: list) -> dict:
-        for attempt in range(self.ATTEMPTS):
-            try:
-                reply = await self.http.post(
-                    self.URL, json={"model": self.model, "messages": messages, "tools": tools, "tool_choice": "auto"}
-                )
-            except httpx2.HTTPError as error:
-                raise ToolFailure("Gemini could not be reached. Try the evidence rules.") from error
-            if reply.status_code == 200:
-                return reply.json()["choices"][0]
-            if reply.status_code not in (429, 500, 502, 503) or attempt == self.ATTEMPTS - 1:
-                break
-            # Free tiers are limited per minute, so waiting usually works.
-            wait = reply.headers.get("retry-after", "")
-            await self.sleep(min(30, int(wait)) if wait.isdigit() else 5 * 2**attempt)
-        log.warning("Gemini returned %s: %s", reply.status_code, reply.text[:500])
-        if reply.status_code == 429:
+        """Ask the current model, moving to the next one when it is busy, slow or unavailable."""
+        status = None
+        for round_number in range(self.ROUNDS):
+            if round_number:
+                await self.sleep(20)  # free limits are per minute, so a pause usually helps
+            for model in list(self.models):
+                body = {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto"}
+                try:
+                    reply = await self.http.post(self.URL, json=body)
+                except httpx2.HTTPError as error:
+                    status = None
+                    log.warning("Gemini %s failed: %s", model, type(error).__name__)
+                else:
+                    status = reply.status_code
+                    if status == 200:
+                        # Stay with a model that works for the rest of the investigation.
+                        self.models.remove(model)
+                        self.models.insert(0, model)
+                        return reply.json()["choices"][0]
+                    log.warning("Gemini %s returned %s: %s", model, status, reply.text[:400])
+                    if status not in (404, 429) and status < 500:
+                        raise ToolFailure(f"Gemini rejected the request ({status}). Try the evidence rules.")
+        if status == 429:
             raise ToolFailure("Gemini's free limit is used up for now. Try the evidence rules.")
-        raise ToolFailure(f"Gemini returned an error ({reply.status_code}). Try the evidence rules.")
+        raise ToolFailure("Gemini is overloaded right now. Try again shortly, or use the evidence rules.")
 
     async def investigate(self, client: Client, incident_id: str) -> AsyncIterator[dict]:
         case = CaseFile(client, incident_id)
@@ -274,9 +282,13 @@ class GeminiInvestigator:
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": f"Investigate incident {incident_id}."},
         ]
+        answering = None
         async with self.http:
             for _ in range(MAX_TURNS):
                 choice = await self._complete(messages, tools)
+                if self.models[0] != answering:
+                    answering = self.models[0]
+                    yield {"type": "tool", "tool": "model", "note": f"Answered by {answering}"}
                 message = choice["message"]
                 text = (message.get("content") or "").strip()
                 if text:

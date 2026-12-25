@@ -146,7 +146,7 @@ def gemini(replies, waits=None):
     async def sleep(seconds):
         (waits if waits is not None else []).append(seconds)
 
-    return GeminiInvestigator("test-key", transport=httpx2.MockTransport(handle), sleep=sleep), sent
+    return GeminiInvestigator("test-key", "busy,steady", transport=httpx2.MockTransport(handle), sleep=sleep), sent
 
 
 def turn(*calls, text=None):
@@ -160,18 +160,19 @@ def turn(*calls, text=None):
     return 200, {"choices": [{"message": message, "finish_reason": "tool_calls" if calls else "stop"}]}
 
 
-async def test_gemini_loop_survives_rate_limits_and_bad_arguments():
+async def test_gemini_loop_survives_a_busy_model_and_bad_arguments():
     incident, waits = await add("tiny_pool"), []
     culprit = next(c for c in incident.changes if c["_culprit"])
     agent, sent = gemini([
-        (429, {}),
+        (503, {}),
         turn(("get_alert", "{}"), ("list_changes", "{not json")),
         turn(("run_experiment", json.dumps({"suspect": f"change:{culprit['id']}"}))),
         turn(("propose_fix", json.dumps({"experiment_id": "exp-1", "explanation": "Pool too small"}))),
         turn(text="Done."),
     ], waits)
     events = await investigate(agent, incident)
-    assert waits == [5]
+    assert waits == []
+    assert [r["model"] for r in sent] == ["busy", "steady", "steady", "steady", "steady"]
     assert events[-1]["outcome"] == "proven" and events[-1]["suspect"] == f"change:{culprit['id']}"
     echoed = sent[2]["messages"][2]
     assert echoed["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "sig"
@@ -179,11 +180,22 @@ async def test_gemini_loop_survives_rate_limits_and_bad_arguments():
 
 
 async def test_gemini_reports_an_exhausted_free_tier():
-    agent, _ = gemini([(429, {})] * 4)
+    waits = []
+    agent, _ = gemini([(429, {})] * 4, waits)
     incident = await add("tax_bug")
     async with Client(web.mcp_server) as client:
         with pytest.raises(ToolFailure, match="free limit"):
             [e async for e in agent.investigate(client, incident.id)]
+    assert waits == [20]
+
+
+async def test_gemini_does_not_retry_a_rejected_key():
+    agent, sent = gemini([(400, {})])
+    incident = await add("tax_bug")
+    async with Client(web.mcp_server) as client:
+        with pytest.raises(ToolFailure, match="rejected"):
+            [e async for e in agent.investigate(client, incident.id)]
+    assert len(sent) == 1
 
 
 def test_web_flow_from_outage_to_recovery(http):
