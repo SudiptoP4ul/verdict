@@ -1,0 +1,76 @@
+{
+  "agent": "evidence (rule-based, no LLM)",
+  "single_cause_incidents": 180,
+  "accuracy": {
+    "latest_change": 0.6333,
+    "top_hypothesis": 0.8556,
+    "verdict": 1.0
+  },
+  "wrong_accusations": 0,
+  "declined_single_cause": 0,
+  "mean_experiments": 1.23,
+  "multi_cause_incidents": 20,
+  "multi_cause_correctly_declined": 20,
+  "by_scenario": {
+    "missing_index": {
+      "latest_change": 0.7,
+      "top_hypothesis": 0.85,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "tiny_pool": {
+      "latest_change": 1.0,
+      "top_hypothesis": 1.0,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "global_lock": {
+      "latest_change": 0.75,
+      "top_hypothesis": 0.95,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "cache_off": {
+      "latest_change": 0.8,
+      "top_hypothesis": 0.95,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "n_plus_one": {
+      "latest_change": 0.95,
+      "top_hypothesis": 1.0,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "short_timeout": {
+      "latest_change": 0.85,
+      "top_hypothesis": 1.0,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "tax_bug": {
+      "latest_change": 0.65,
+      "top_hypothesis": 1.0,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "provider_slow": {
+      "latest_change": 0.0,
+      "top_hypothesis": 0.0,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "traffic_spike": {
+      "latest_change": 0.0,
+      "top_hypothesis": 0.95,
+      "verdict": 1.0,
+      "declined": 0.0
+    },
+    "compound": {
+      "latest_change": 0.0,
+      "top_hypothesis": 0.0,
+      "verdict": 0.0,
+      "declined": 1.0
+    }
+  }
+}

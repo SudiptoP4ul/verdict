@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verdict: incident root cause, proven</title>
+<meta name="description" content="An AI incident investigator that proves the root cause by experiment before it proposes a fix.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2314211e'/><path d='M8 9l8 15 8-15' fill='none' stroke='%2351d3a0' stroke-width='4'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #eef2f0; --panel: #fbfdfc; --ink: #14211e; --muted: #53635e; --line: #cfd8d4;
+  --good: #08704d; --good-soft: #d8eee4; --bad: #b8301b; --bad-soft: #f7e1dc; --warn: #7d5700; --warn-soft: #f5e9c9;
+  --sans: "Schibsted Grotesk", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--sans); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 24px; }
+h1, h2, h3, p { margin: 0; }
+a { color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+:focus-visible { outline: 3px solid var(--good); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: .86em; }
+.muted { color: var(--muted); }
+
+header { padding-block: 28px 36px; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 44px; }
+.brand { font-weight: 800; font-size: 21px; letter-spacing: -.02em; }
+.bar nav { display: flex; gap: 22px; font-size: 15px; }
+h1 { font-size: clamp(34px, 5.4vw, 62px); line-height: 1.02; letter-spacing: -.035em; font-weight: 800; max-width: 17ch; text-wrap: balance; }
+.lede { font-size: 19px; color: var(--muted); max-width: 60ch; margin-top: 18px; }
+
+.bench { display: grid; grid-template-columns: 300px minmax(0, 1fr); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.faults { border-right: 1px solid var(--line); padding: 20px; }
+.faults h2, .stage h2 { font-size: 17px; letter-spacing: -.01em; }
+.faults ul { list-style: none; margin: 12px 0 16px; padding: 0; }
+.faults li button { width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px; line-height: 1.3; }
+.faults li button:hover { background: var(--bg); }
+.faults li button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.faults li b { display: block; font-weight: 500; font-size: 15px; }
+.faults li small { font-size: 13px; color: var(--muted); }
+.faults li button[aria-pressed=true] small { color: #b9c8c3; }
+label { display: block; font-size: 14px; margin-bottom: 14px; }
+select { display: block; width: 100%; margin-top: 4px; padding: 9px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; }
+.primary { width: 100%; border: 0; border-radius: 9px; background: var(--good); color: #fff; font-weight: 700; padding: 13px 16px; }
+.primary:hover:not(:disabled) { background: #055a3d; }
+
+.stage { padding: 20px 24px 26px; min-width: 0; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.nums { display: flex; gap: 26px; font-size: 14px; color: var(--muted); }
+.nums b { font: 600 17px var(--mono); color: var(--ink); margin-left: 6px; }
+.chart { position: relative; margin: 10px 0 20px; }
+.chart svg { display: block; width: 100%; height: 230px; overflow: visible; }
+.chart text { font: 12px var(--mono); fill: var(--muted); }
+.tip { position: absolute; top: 6px; pointer-events: none; background: var(--ink); color: #fff; font: 12px/1.5 var(--mono); padding: 6px 9px; border-radius: 6px; transform: translateX(-50%); white-space: nowrap; }
+.empty { padding: 90px 0; max-width: 46ch; margin: 0 auto; text-align: center; color: var(--muted); }
+.empty b { display: block; color: var(--ink); font-size: 21px; letter-spacing: -.01em; margin-bottom: 6px; }
+[hidden] { display: none !important; }
+
+.log { border-top: 1px solid var(--line); }
+.entry { padding: 13px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 16px; font-size: 15px; }
+.entry > .mono { color: var(--muted); padding-top: 1px; overflow-wrap: anywhere; }
+.entry p { overflow-wrap: anywhere; white-space: pre-line; }
+.ranked { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.ranked li { display: grid; grid-template-columns: minmax(0, 1fr) 110px 38px; gap: 12px; align-items: center; }
+.track { height: 8px; background: var(--bg); position: relative; border-radius: 0 4px 4px 0; }
+.track i { display: block; height: 100%; background: var(--muted); border-radius: 0 4px 4px 0; }
+.test { display: grid; gap: 7px; }
+.test .score { display: grid; grid-template-columns: 210px minmax(60px, 1fr) 46px; gap: 12px; align-items: center; font-size: 14px; }
+.test .track::after { content: ""; position: absolute; left: 70%; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.proven .track i { background: var(--good); } .cleared .track i { background: var(--muted); } .contributing .track i { background: #b98412; }
+.ruling { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 9px; border-radius: 6px; margin-left: 8px; }
+.proven .ruling { background: var(--good-soft); color: var(--good); } .cleared .ruling { background: var(--bg); color: var(--muted); } .contributing .ruling { background: var(--warn-soft); color: var(--warn); }
+
+.verdict { margin-top: 22px; border-radius: 12px; padding: 22px 24px; background: var(--good-soft); }
+.verdict.unproven { background: var(--warn-soft); }
+.verdict h3 { font-size: 25px; letter-spacing: -.02em; line-height: 1.15; }
+.verdict p { margin-top: 8px; max-width: 68ch; overflow-wrap: anywhere; }
+.verdict .primary { width: auto; margin-top: 16px; }
+.notice { margin-top: 16px; padding: 12px 14px; background: var(--bad-soft); color: var(--bad); border-radius: 8px; }
+
+section.more { padding: 72px 0 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: start; }
+section.more h2 { font-size: 31px; letter-spacing: -.025em; line-height: 1.1; text-wrap: balance; }
+section.more .copy p { margin-top: 14px; color: var(--muted); max-width: 52ch; }
+.bars { display: grid; gap: 18px; }
+.bars .name { display: flex; justify-content: space-between; margin-bottom: 5px; font-weight: 500; }
+.bars .track { height: 20px; background: #dde5e1; } .bars .track i { background: #8b9b95; } .bars .best i { background: var(--good); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 14px; }
+th, td { text-align: right; padding: 7px 0 7px 12px; border-bottom: 1px solid var(--line); font-weight: 400; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+thead th { color: var(--muted); vertical-align: bottom; } details { margin-top: 24px; } summary { cursor: pointer; font-weight: 500; }
+pre { margin: 0; background: var(--ink); color: #e4efea; font: 14px/1.6 var(--mono); padding: 18px 20px; border-radius: 10px; overflow-x: auto; }
+.tiers { margin: 20px 0 0; display: grid; gap: 12px; } .tiers div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; }
+.tiers dt { font-weight: 700; } .tiers dd { margin: 0; color: var(--muted); }
+footer { padding-block: 72px 40px; color: var(--muted); font-size: 14px; }
+
+@media (max-width: 860px) {
+  .wrap { padding-inline: 16px; } .bench, section.more { grid-template-columns: minmax(0, 1fr); }
+  .faults { border-right: 0; border-bottom: 1px solid var(--line); } .faults ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+  .stage { padding: 18px 16px 22px; } .entry { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .test .score { grid-template-columns: minmax(0, 1fr) 46px; } .test .track { grid-column: 1 / -1; grid-row: 2; }
+  .bar { margin-bottom: 30px; } section.more { gap: 26px; padding-top: 56px; }
+}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="bar"><span class="brand">Verdict</span><nav><a href="#results">Results</a><a href="#connect">MCP server</a></nav></div>
+  <h1>Find the root cause. Then prove it.</h1>
+  <p class="lede">Verdict investigates an outage, then replays the same traffic with and without each suspect. It proposes a fix only when the evidence holds in both directions.</p>
+</header>
+
+<main class="wrap">
+  <div class="bench">
+    <div class="faults">
+      <h2>Break the shop</h2>
+      <ul id="faults"></ul>
+      <label>Investigator
+        <select id="agent"><option value="evidence">Evidence rules (no AI model)</option><option value="claude" disabled>Claude (not enabled here)</option></select>
+      </label>
+      <button class="primary" id="go">Break it and investigate</button>
+    </div>
+    <div class="stage">
+      <div class="empty" id="empty"><b>The shop is healthy</b>Choose a fault, then watch Verdict work out what broke. The investigator is never told which fault you chose.</div>
+      <div id="live" hidden>
+      <div class="row"><h2>Checkout latency, slowest 5%</h2><div class="nums" id="nums"></div></div>
+      <div class="chart" id="chart"><svg role="img" aria-label="Checkout latency over time"></svg><div class="tip" hidden></div></div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div id="outcome"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="more" id="results">
+    <div class="copy">
+      <h2>Testing the suspect beats trusting the hunch</h2>
+      <p id="results-copy">Benchmark results have not been generated yet.</p>
+      <p>These are simulated faults in a demo shop, scored with the rule-based investigator. They show the value of the proof step. They do not predict accuracy on real production systems.</p>
+    </div>
+    <div><div class="bars" id="bars"></div><details id="table" hidden><summary>Results for each fault</summary><table><thead><tr><th>Fault</th><th>Latest change</th><th>Top hypothesis</th><th>Verdict</th></tr></thead><tbody></tbody></table></details></div>
+  </section>
+
+  <section class="more" id="connect">
+    <div class="copy">
+      <h2>Bring your own agent</h2>
+      <p>The investigation tools are an MCP server. Connect a compatible AI client, ask it to start a drill, and see if it can prove the cause.</p>
+      <dl class="tiers">
+        <div><dt>Read</dt><dd>Alerts, metrics, logs, traces and recent changes</dd></div>
+        <div><dt>Experiment</dt><dd>Isolated replays, limited to eight per incident</dd></div>
+        <div><dt>Propose</dt><dd>Suggest a fix, only after a proven experiment</dd></div>
+        <div><dt>Approve</dt><dd>Not available to agents. A person does this here.</dd></div>
+      </dl>
+    </div>
+    <pre id="snippet"></pre>
+  </section>
+</main>
+<footer class="wrap">The shop, its traffic and its outages are simulated. Nothing here touches a real system.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const svgEl = (tag, attrs) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+const pct = v => Math.round(v * 100) + '%';
+const bar = v => { const i = el('i'); i.style.width = pct(Math.min(1, v)); return el('div', { className: 'track' }, i); };
+let chosen = 'missing_index', current = null, source = null, chartData = null;
+
+function draw(points, opts = {}) {
+  chartData = { points, opts };
+  const svg = document.querySelector('#chart svg'), W = svg.clientWidth || 800, H = 230, L = 52, R = 10, T = 22, B = 26;
+  svg.replaceChildren(); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const end = points.at(-1).t + 4, top = Math.max(400, ...points.map(p => p.p95_ms)) * 1.12;
+  const x = t => L + t / end * (W - L - R), y = v => H - B - v / top * (H - T - B);
+  const add = (tag, attrs, text) => { const n = svgEl(tag, attrs); if (text) n.textContent = text; svg.append(n); return n; };
+  if (opts.from != null) {
+    const a = x(opts.from), b = x(opts.to ?? end);
+    add('rect', { x: a, y: T, width: b - a, height: H - T - B, fill: opts.good ? '#d8eee4' : '#f7e1dc' });
+    add('text', { x: a + 6, y: T - 7 }, opts.good ? 'fix applied' : 'incident');
+  }
+  for (const f of [0, .5, 1]) { const v = f * top / 1.12;
+    add('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#cfd8d4' });
+    add('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, v >= 1000 ? (v / 1000).toFixed(1) + 's' : Math.round(v) + 'ms'); }
+  for (const c of opts.changes || []) {
+    const n = add('path', { d: `M${x(c.deployed_at_s)} ${H - B} l-5 9 h10 z`, fill: '#14211e' });
+    const t = svgEl('title', {}); t.textContent = c.summary; n.append(t); }
+  add('path', { d: points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t + 2)} ${y(p.p95_ms)}`).join(''), fill: 'none', stroke: '#14211e', 'stroke-width': 2, 'stroke-linejoin': 'round' });
+  add('text', { x: W - R, y: H - 4, 'text-anchor': 'end' }, end + 's');
+  if (opts.changes) add('text', { x: L, y: H - 4 }, '▲ change deployed');
+  const cross = add('line', { y1: T, y2: H - B, stroke: '#53635e', visibility: 'hidden' }), tip = document.querySelector('.tip');
+  svg.onpointermove = e => { const px = e.clientX - svg.getBoundingClientRect().left;
+    const p = points.reduce((a, b) => Math.abs(x(b.t + 2) - px) < Math.abs(x(a.t + 2) - px) ? b : a), cx = x(p.t + 2);
+    cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+    tip.hidden = false; tip.style.left = Math.min(W - 90, Math.max(90, cx)) + 'px';
+    tip.textContent = `${p.t}s  ${p.p95_ms}ms  ${(p.error_rate * 100).toFixed(1)}% errors`; };
+  svg.onpointerleave = () => { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+}
+addEventListener('resize', () => chartData && draw(chartData.points, chartData.opts));
+
+function numbers(h, label) {
+  $('nums').replaceChildren(el('span', {}, label, el('b', { textContent: h.p95_ms + 'ms' })), el('span', {}, 'errors', el('b', { textContent: (h.error_rate * 100).toFixed(1) + '%' })));
+}
+const entry = (name, ...body) => $('log').append(el('div', { className: 'entry' }, el('span', { className: 'mono', textContent: name }), el('div', {}, ...body)));
+const notice = text => ($('empty').hidden = true, $('live').hidden = false, $('outcome')).append(el('p', { className: 'notice', textContent: text }));
+const diffText = fix => Object.entries(fix).map(([k, v]) => `${k} = ${v}`).join(', ');
+
+const handlers = {
+  tool: e => entry(e.tool, el('p', { textContent: e.note })),
+  thought: e => entry('reasoning', el('p', { textContent: e.text })),
+  hypotheses: e => entry('hypotheses', el('ul', { className: 'ranked' }, ...e.items.map(h =>
+    el('li', {}, el('span', { textContent: h.label }), bar(h.evidence), el('span', { className: 'mono', textContent: pct(h.evidence) }))))),
+  experiment: e => entry(e.experiment_id, el('div', { className: 'test ' + e.ruling },
+    el('div', {}, el('b', { textContent: e.label }), el('span', { className: 'ruling', textContent: { proven: 'Proven', cleared: 'Cleared', contributing: 'Contributes, not sufficient' }[e.ruling] })),
+    el('div', { className: 'score' }, el('span', { textContent: 'Heals without it' }), bar(e.rescue_score), el('span', { className: 'mono', textContent: pct(e.rescue_score) })),
+    el('div', { className: 'score' }, el('span', { textContent: 'Breaks a healthy system' }), bar(e.reproduce_score), el('span', { className: 'mono', textContent: pct(e.reproduce_score) })))),
+  verdict: e => {
+    const proven = e.outcome === 'proven', box = el('div', { className: 'verdict ' + e.outcome });
+    box.append(el('h3', { textContent: proven ? 'Root cause proven' : 'No single cause proven' }), el('p', { textContent: e.explanation }));
+    if (proven) {
+      const button = el('button', { className: 'primary', textContent: 'Approve and apply the fix' });
+      button.onclick = () => approve(button, box);
+      box.append(el('p', { className: 'mono', textContent: 'Proposed fix: ' + diffText(e.fix) }), button);
+    } else if (e.contributing.length) box.append(el('p', { textContent: 'Contributing: ' + e.contributing.map(c => c.label).join('; ') }));
+    $('outcome').append(box);
+  },
+  reveal: e => entry('answer key', el('p', { textContent: `Injected fault: ${e.scenario}` })),
+  error: e => notice(e.message),
+};
+
+async function request(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json(); if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The request failed.'); return data;
+}
+async function approve(button, box) {
+  button.disabled = true; button.textContent = 'Applying…';
+  try {
+    const p = await request(`/api/incidents/${current.alert.incident_id}/approve`, { token: current.approval_token });
+    draw(p.recovery, { from: 12, good: true }); numbers(p.recovery.at(-1), 'now');
+    button.remove(); box.append(el('p', {}, el('b', { textContent: 'Fix applied. The chart above shows the recovery.' })));
+    $('chart').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  } catch (err) { button.disabled = false; button.textContent = 'Approve and apply the fix'; notice(err.message); }
+}
+async function run() {
+  source?.close(); $('go').disabled = true; $('go').textContent = 'Investigating…'; $('log').replaceChildren(); $('outcome').replaceChildren();
+  const finish = () => { source?.close(); $('go').disabled = false; $('go').textContent = 'Break it and investigate'; };
+  try {
+    current = await request('/api/incidents', { scenario: chosen });
+    $('empty').hidden = true; $('live').hidden = false;
+    draw(current.timeline, { from: 40, changes: current.changes }); numbers(current.alert.during_incident, 'during incident');
+    source = new EventSource(`/api/incidents/${current.alert.incident_id}/investigate?agent=${$('agent').value}`);
+    source.onmessage = m => { const e = JSON.parse(m.data); e.type === 'done' ? finish() : handlers[e.type]?.(e); };
+    source.onerror = () => { finish(); notice('The connection dropped before the investigation finished. Run it again.'); };
+  } catch (err) { finish(); notice(err.message); }
+}
+function pick(key) { chosen = key; for (const b of $('faults').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.key === key); }
+
+(async () => {
+  $('snippet').textContent = `claude mcp add --transport http verdict \\\n  ${location.origin}/mcp\n\n# then ask:\n# "Start a Verdict drill and prove\n#  the root cause."`;
+  $('go').onclick = run;
+  const s = await (await fetch('/api/setup')).json();
+  for (const f of [...s.scenarios, { key: 'random', title: 'Surprise me', detail: 'A random fault' }])
+    $('faults').append(el('li', {}, Object.assign(el('button', { onclick: () => pick(f.key) }, el('b', { textContent: f.title }), el('small', { textContent: f.detail })), { })));
+  [...$('faults').querySelectorAll('button')].forEach((b, i) => b.dataset.key = s.scenarios[i]?.key ?? 'random');
+  pick(chosen);
+  if (s.claude) { const o = $('agent').options[1]; o.disabled = false; o.textContent = 'Claude Opus 5.6'; }
+  const b = s.benchmark; if (!b) return;
+  $('results-copy').textContent = `Across ${b.single_cause_incidents} incidents with one cause, Verdict named the right one ${pct(b.accuracy.verdict)} of the time, using ${b.mean_experiments} experiments on average. In ${b.multi_cause_incidents} more incidents, two harmless events combined. It declined to blame either one alone in ${b.multi_cause_correctly_declined === b.multi_cause_incidents ? 'all' : b.multi_cause_correctly_declined} of them.`;
+  for (const [k, name] of [['latest_change', 'Blame the latest change'], ['top_hypothesis', 'Trust the top hypothesis'], ['verdict', 'Verdict: test, then decide']]) {
+    const track = bar(b.accuracy[k]); if (k === 'verdict') track.classList.add('best');
+    $('bars').append(el('div', {}, el('div', { className: 'name' }, el('span', { textContent: name }), el('span', { className: 'mono', textContent: pct(b.accuracy[k]) })), track)); }
+  $('table').hidden = false;
+  for (const f of s.scenarios) { const r = b.by_scenario[f.key];
+    $('table').querySelector('tbody').append(el('tr', {}, ...[f.title, pct(r.latest_change), pct(r.top_hypothesis), r.declined === 1 ? 'Declined' : pct(r.verdict)].map(t => el('td', { textContent: t })))); }
+})();
+</script>
+</body>
+</html>
